@@ -92,7 +92,7 @@
       <select name="loan_id" style="background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:0.4rem 0.6rem; border-radius:6px; flex:1;">
         <option value="">Combined (all loans)</option>
       </select>
-      <input type="date" name="payment_date" required style="background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:0.4rem 0.6rem; border-radius:6px;" />
+      <input type="date" name="payment_date" required title="The date you made this payment" aria-label="Payment date" style="background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:0.4rem 0.6rem; border-radius:6px;" />
       <input type="number" name="amount" placeholder="Amount $" step="0.01" min="0" required
              style="background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:0.4rem 0.6rem; border-radius:6px; width:140px;" />
     </div>
@@ -129,7 +129,10 @@
       <input type="number" name="min_payment" placeholder="Min $/mo" step="0.01" min="0" style="flex:1;" />
     </div>
     <input type="number" name="current_balance" placeholder="Current balance $" step="0.01" />
-    <input type="date" name="next_due_date" />
+    <label class="muted" style="font-size:0.85rem; display:flex; flex-direction:column; gap:0.2rem;">
+      Next payment due (not today's date)
+      <input type="date" name="next_due_date" title="The date your next payment on this loan is due" />
+    </label>
     <div style="display:flex; gap:0.5rem; align-items:center;">
       <label class="muted" style="font-size:0.85rem; display:flex; gap:0.3rem; align-items:center;">
         <input type="checkbox" name="auto_pay" /> Auto Pay

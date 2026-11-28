@@ -68,13 +68,41 @@ def _spend_rows(conn, start: date, end: date) -> list[dict]:
     return [dict(r) for r in filtered]
 
 
-def _load_merchant_rules(conn) -> list[tuple[str, str]]:
-    """Load all (merchant_pattern, target_category) rules. Patterns are stored
-    lowercase; matching is substring against merchant or name (lowercased)."""
-    return [
-        (r["merchant_pattern"], r["target_category"])
-        for r in conn.execute("SELECT merchant_pattern, target_category FROM merchant_rules")
-    ]
+class CategoryRules(list):
+    """Merchant rules as (pattern, target) pairs, plus ``merges``: the user's
+    category merges (source -> target). Every friendly-category lookup loads
+    this once per query, so merges apply everywhere rules do."""
+
+    def __init__(self, rules=(), merges: dict[str, str] | None = None) -> None:
+        super().__init__(rules)
+        self.merges = merges or {}
+
+
+def _load_merchant_rules(conn) -> CategoryRules:
+    """Load all (merchant_pattern, target_category) rules and category merges.
+    Patterns are stored lowercase; matching is substring against merchant or
+    name (lowercased)."""
+    return CategoryRules(
+        [
+            (r["merchant_pattern"], r["target_category"])
+            for r in conn.execute("SELECT merchant_pattern, target_category FROM merchant_rules")
+        ],
+        {
+            r["source_category"]: r["target_category"]
+            for r in conn.execute("SELECT source_category, target_category FROM category_merges")
+        },
+    )
+
+
+def resolve_merges(category: str, merges: dict[str, str]) -> str:
+    """Follow merges (A -> B -> C) to the category that's actually shown."""
+    seen = {category}
+    while category in merges:
+        category = merges[category]
+        if category in seen:  # defensive: cycles are refused when merging
+            break
+        seen.add(category)
+    return category
 
 
 def _row_friendly_category(r: dict, merchant_rules: list[tuple[str, str]] | None = None) -> str:
@@ -84,20 +112,27 @@ def _row_friendly_category(r: dict, merchant_rules: list[tuple[str, str]] | None
       1. per-transaction ``override_category`` (manual one-off reclassify)
       2. merchant rules (persistent vendor → category reclassify)
       3. ``categorize.friendly_category`` (keyword + Plaid mapping)
+    Then category merges (``CategoryRules.merges``) map the result onward, so a
+    merged category never appears; exceptions are made by sending a vendor or
+    a transaction to some other category.
     """
+    merges = getattr(merchant_rules, "merges", None) or {}
     if r.get("override_category"):
-        return r["override_category"]
+        return resolve_merges(r["override_category"], merges)
     if merchant_rules:
         haystack_parts = [p for p in (r.get("merchant"), r.get("name")) if p]
         haystack = " ".join(haystack_parts).lower()
         for pattern, target in merchant_rules:
             if pattern in haystack:
-                return target
-    return categorize.friendly_category(
-        primary=r.get("category_primary"),
-        detailed=r.get("category_detailed"),
-        merchant=r.get("merchant"),
-        name=r.get("name"),
+                return resolve_merges(target, merges)
+    return resolve_merges(
+        categorize.friendly_category(
+            primary=r.get("category_primary"),
+            detailed=r.get("category_detailed"),
+            merchant=r.get("merchant"),
+            name=r.get("name"),
+        ),
+        merges,
     )
 
 

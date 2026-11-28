@@ -369,7 +369,10 @@ function renderSpendingCategories(categories) {
         <td>${escapeHtml(c.category)}</td>
         <td class="num">${fmt(c.total)}</td>
         <td class="num">${c.count}</td>
-        <td><button class="btn btn-sm set-budget-btn" data-set-budget-category="${escapeHtml(c.category)}" data-set-budget-suggested="${Math.ceil(c.total / 50) * 50}">Set budget</button></td>
+        <td class="row-actions">
+          <button class="btn btn-sm set-budget-btn" data-set-budget-category="${escapeHtml(c.category)}" data-set-budget-suggested="${Math.ceil(c.total / 50) * 50}">Set budget</button>
+          <button class="btn btn-sm btn-secondary merge-btn" data-merge-category="${escapeHtml(c.category)}" title="Fold this category into another one">Merge…</button>
+        </td>
       </tr>`
     )
     .join("");
@@ -377,7 +380,7 @@ function renderSpendingCategories(categories) {
   // Click row → load transactions for that category
   document.querySelectorAll("#spending-categories-table tbody tr").forEach((tr) => {
     tr.addEventListener("click", (e) => {
-      if (e.target.closest(".set-budget-btn")) return;
+      if (e.target.closest(".row-actions")) return;
       const idx = parseInt(tr.dataset.categoryIndex, 10);
       const cat = currentSpendingCategories[idx].category;
       document.querySelectorAll("#spending-categories-table tbody tr").forEach((r) => r.classList.remove("active"));
@@ -501,6 +504,84 @@ async function toggleReclassifyRow(tr, currentCategory) {
     newRow.remove();
     tr.dataset.reclassifyOpen = "0";
     await loadBudgets();
+  });
+}
+
+// --- Category merges ----------------------------------------------------------
+// "Merge…" on a spending row swaps its buttons for a picker of other categories.
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-merge-category]");
+  if (!btn) return;
+  e.stopPropagation();
+  const source = btn.dataset.mergeCategory;
+  const cell = btn.closest("td");
+  const options = (await loadCategoryOptions()).filter((o) => o !== source);
+  cell.innerHTML = `
+    <span class="merge-ui">
+      <select aria-label="Merge ${escapeHtml(source)} into">
+        <option value="">Merge into…</option>
+        ${options.map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}
+      </select>
+      <button class="btn btn-sm btn-primary" data-merge-confirm>Merge</button>
+      <button class="btn btn-sm btn-secondary" data-merge-cancel>Cancel</button>
+    </span>`;
+  cell.querySelector("[data-merge-cancel]").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    loadBudgets();
+  });
+  cell.querySelector("[data-merge-confirm]").addEventListener("click", async (ev) => {
+    ev.stopPropagation();
+    const target = cell.querySelector("select").value;
+    if (!target) return;
+    try {
+      const res = await api("/api/category-merges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source, target }),
+      });
+      mergeNote = `${source} is now counted as ${target}.` +
+        (res.budget === "moved" ? ` Its budget now applies to ${target}.` : "") +
+        (res.budget === "removed" ? ` ${target} already had a budget, so the ${source} budget was removed.` : "");
+    } catch (err) {
+      mergeNote = "Couldn't merge: " + err.message;
+    }
+    _categoryOptionsCache = null;
+    document.getElementById("category-transactions-panel")?.setAttribute("hidden", "");
+    loadCategoryOptions();
+    loadBudgets();
+    loadCategoryMerges();
+  });
+});
+
+let mergeNote = "";
+
+async function loadCategoryMerges() {
+  const list = document.getElementById("category-merges-list");
+  if (!list) return;
+  const merges = await api("/api/category-merges");
+  const note = mergeNote ? `<p class="merge-note">${escapeHtml(mergeNote)}</p>` : "";
+  mergeNote = "";
+  if (!merges.length) {
+    list.innerHTML = note + '<p class="muted">No merged categories. Hover a spending row and use <strong>Merge…</strong>.</p>';
+    return;
+  }
+  list.innerHTML = note + `<table class="accounts-table"><thead><tr><th>Category</th><th>Now counted as</th><th></th></tr></thead><tbody>${merges
+    .map(
+      (m) => `<tr>
+        <td>${escapeHtml(m.source)}</td>
+        <td>${escapeHtml(m.target)}</td>
+        <td><button class="btn btn-sm btn-secondary" data-unmerge="${escapeHtml(m.source)}">Undo</button></td>
+      </tr>`
+    )
+    .join("")}</tbody></table>`;
+  list.querySelectorAll("[data-unmerge]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await api(`/api/category-merges/${encodeURIComponent(btn.dataset.unmerge)}`, { method: "DELETE" });
+      _categoryOptionsCache = null;
+      loadCategoryOptions();
+      loadBudgets();
+      loadCategoryMerges();
+    });
   });
 }
 
@@ -628,6 +709,7 @@ async function loadSubscriptions() {
 loadDashboard();
 loadBudgets();
 loadMerchantRules();
+loadCategoryMerges();
 loadCategoryOptions();
 loadSubscriptions();
 

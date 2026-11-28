@@ -68,6 +68,12 @@ CREATE TABLE IF NOT EXISTS merchant_rules (
     target_category  TEXT NOT NULL       -- friendly category label
 );
 
+CREATE TABLE IF NOT EXISTS category_merges (
+    source_category TEXT PRIMARY KEY,    -- friendly category that no longer appears
+    target_category TEXT NOT NULL,       -- where its transactions are counted instead
+    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS securities (
     security_id      TEXT PRIMARY KEY,   -- Plaid security_id
     ticker           TEXT,

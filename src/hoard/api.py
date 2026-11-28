@@ -290,6 +290,32 @@ def remove_merchant_rule(merchant_pattern: str) -> dict:
     return {"status": "removed"}
 
 
+class CategoryMergeReq(BaseModel):
+    source: str = Field(min_length=1, max_length=100)
+    target: str = Field(min_length=1, max_length=100)
+
+
+@router.get("/api/category-merges")
+def list_category_merges() -> list[dict]:
+    return analytics.list_category_merges()
+
+
+@router.post("/api/category-merges")
+def merge_category(req: CategoryMergeReq) -> dict:
+    """Fold one category into another (retroactive; undo with DELETE)."""
+    try:
+        result = analytics.merge_category(req.source, req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"status": "merged", **result}
+
+
+@router.delete("/api/category-merges/{source}")
+def unmerge_category(source: str) -> dict:
+    analytics.unmerge_category(source)
+    return {"status": "unmerged"}
+
+
 @router.patch("/api/transactions/{transaction_id}/category")
 def reclassify_transaction(transaction_id: str, req: TransactionOverrideReq) -> dict:
     analytics.set_transaction_override(transaction_id, req.override_category)

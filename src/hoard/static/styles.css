@@ -105,8 +105,10 @@ body {
   background: rgba(79, 158, 255, 0.15);
   border-left: 3px solid var(--accent);
 }
-#spending-categories-table tr .set-budget-btn { display: none; }
-#spending-categories-table tr:hover .set-budget-btn { display: inline-block; }
+#spending-categories-table tr .set-budget-btn,
+#spending-categories-table tr .merge-btn { display: none; }
+#spending-categories-table tr:hover .set-budget-btn,
+#spending-categories-table tr:hover .merge-btn { display: inline-block; }
 
 #portfolio-sectors-table tr { cursor: pointer; }
 #portfolio-sectors-table tr.active {
@@ -240,3 +242,9 @@ a.btn { text-decoration: none; display: inline-block; }
 
 .footer { text-align: center; font-size: 0.8rem; padding: 1.5rem 0 2rem; }
 .footer a { color: inherit; }
+
+.row-actions { white-space: nowrap; }
+.row-actions .btn + .btn { margin-left: 0.3rem; }
+.merge-ui { display: inline-flex; gap: 0.3rem; align-items: center; }
+.merge-ui select { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); padding: 0.25rem 0.4rem; border-radius: 6px; }
+.merge-note { color: var(--green, #2ea043); }

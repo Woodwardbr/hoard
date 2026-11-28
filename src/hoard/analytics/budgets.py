@@ -13,6 +13,7 @@ from .spending import (
     _load_merchant_rules,
     _row_friendly_category,
     _spend_rows,
+    resolve_merges,
     spending_for_period,
 )
 
@@ -153,4 +154,68 @@ def friendly_category_options() -> list[str]:
             )
         )
         used.update(r["category"] for r in conn.execute("SELECT DISTINCT category FROM budgets"))
-    return sorted(set(static) | used)
+        merged_away = {
+            r["source_category"]
+            for r in conn.execute("SELECT source_category FROM category_merges")
+        }
+    return sorted((set(static) | used) - merged_away)
+
+
+# --- Category merges -----------------------------------------------------------
+
+
+def list_category_merges() -> list[dict]:
+    with get_conn() as conn:
+        return [
+            dict(r)
+            for r in conn.execute(
+                "SELECT source_category AS source, target_category AS target, created_at "
+                "FROM category_merges ORDER BY source_category"
+            )
+        ]
+
+
+def merge_category(source: str, target: str) -> dict:
+    """Count every ``source`` transaction as ``target`` from now on (retroactive,
+    undoable with ``unmerge_category``). A budget on ``source`` moves to
+    ``target`` if ``target`` has none; otherwise it's removed. Returns what
+    happened to the budget: ``"moved"``, ``"removed"`` or ``None``."""
+    source, target = source.strip(), target.strip()
+    if not source or not target:
+        raise ValueError("Choose a category to merge and one to merge it into.")
+    if source == target:
+        raise ValueError("A category can't be merged into itself.")
+    with get_conn() as conn:
+        merges = {
+            r["source_category"]: r["target_category"]
+            for r in conn.execute("SELECT source_category, target_category FROM category_merges")
+        }
+        if resolve_merges(target, merges) == source:
+            raise ValueError(f"{target} is already merged into {source}; undo that first.")
+        conn.execute(
+            "INSERT INTO category_merges (source_category, target_category) VALUES (?, ?) "
+            "ON CONFLICT(source_category) DO UPDATE SET target_category = excluded.target_category",
+            (source, target),
+        )
+        budget = conn.execute(
+            "SELECT monthly_limit FROM budgets WHERE category = ?", (source,)
+        ).fetchone()
+        if budget is None:
+            return {"budget": None}
+        final = resolve_merges(target, {**merges, source: target})
+        has_target_budget = conn.execute(
+            "SELECT 1 FROM budgets WHERE category = ?", (final,)
+        ).fetchone()
+        conn.execute("DELETE FROM budgets WHERE category = ?", (source,))
+        if has_target_budget:
+            return {"budget": "removed"}
+        conn.execute(
+            "INSERT INTO budgets (category, monthly_limit) VALUES (?, ?)",
+            (final, budget["monthly_limit"]),
+        )
+        return {"budget": "moved"}
+
+
+def unmerge_category(source: str) -> None:
+    with get_conn() as conn:
+        conn.execute("DELETE FROM category_merges WHERE source_category = ?", (source,))
