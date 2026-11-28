@@ -248,3 +248,4 @@ a.btn { text-decoration: none; display: inline-block; }
 .merge-ui { display: inline-flex; gap: 0.3rem; align-items: center; }
 .merge-ui select { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); padding: 0.25rem 0.4rem; border-radius: 6px; }
 .merge-note { color: var(--green, #2ea043); }
+.reclassify-new { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); padding: 0.25rem 0.4rem; border-radius: 6px; }

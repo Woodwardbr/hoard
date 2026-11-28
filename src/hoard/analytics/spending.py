@@ -153,7 +153,7 @@ def spending_by_category(start: date, end: date) -> list[CategorySpend]:
 
 
 def spending_by_friendly_category(start: date, end: date) -> list[CategorySpend]:
-    """Spending grouped by user-facing friendly categories (Tesla Charging,
+    """Spending grouped by user-facing friendly categories (EV Charging,
     Subscriptions, Restaurants, Groceries, Rent, etc.).
 
     Uses the same exclusions and transfer-dedup logic as the raw view so

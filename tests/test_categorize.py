@@ -10,7 +10,7 @@ def test_merchant_keyword_beats_plaid_rule():
         detailed=None,
         merchant="Tesla Supercharger",
     )
-    assert result == "Tesla Charging"
+    assert result == "EV Charging"
 
 
 def test_plaid_detailed_mapping():
@@ -36,3 +36,22 @@ def test_gas_and_electricity_is_utilities_not_rent():
         detailed="RENT_AND_UTILITIES_GAS_AND_ELECTRICITY",
     )
     assert result == "Utilities"
+
+
+def test_every_plaid_spending_category_has_a_label():
+    """Plaid's primary categories that count as spending shouldn't fall into "Other"."""
+    from hoard.categorize import friendly_category
+
+    expected = {
+        "ENTERTAINMENT": "Entertainment",
+        "MEDICAL": "Medical",
+        "HOME_IMPROVEMENT": "Home Improvement",
+        "GOVERNMENT_AND_NON_PROFIT": "Government & Charity",
+        "GENERAL_MERCHANDISE": "Merchandise",
+        "TRAVEL": "Travel",
+    }
+    for primary, label in expected.items():
+        assert friendly_category(primary, None) == label, primary
+    assert friendly_category("ENTERTAINMENT", "ENTERTAINMENT_TV_AND_MOVIES") == "Entertainment"
+    # Keyword rules still win (e.g. Netflix counts as a subscription).
+    assert friendly_category("ENTERTAINMENT", None, merchant="Netflix") == "Subscriptions"

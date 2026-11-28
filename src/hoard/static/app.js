@@ -462,9 +462,10 @@ async function toggleReclassifyRow(tr, currentCategory) {
 
   const merchant = tr.dataset.merchant;
   const options = await loadCategoryOptions();
-  const optHTML = options
-    .map((o) => `<option value="${escapeHtml(o)}" ${o === currentCategory ? "selected" : ""}>${escapeHtml(o)}</option>`)
-    .join("");
+  const optHTML =
+    options
+      .map((o) => `<option value="${escapeHtml(o)}" ${o === currentCategory ? "selected" : ""}>${escapeHtml(o)}</option>`)
+      .join("") + '<option value="__new__">+ New category…</option>';
 
   const newRow = document.createElement("tr");
   newRow.className = "reclassify-row";
@@ -472,6 +473,7 @@ async function toggleReclassifyRow(tr, currentCategory) {
     <td colspan="5">
       <div class="reclassify-form">
         <select class="reclassify-select">${optHTML}</select>
+        <input class="reclassify-new" type="text" placeholder="New category name" hidden />
         <button class="btn btn-sm" data-action="txn">Just this transaction</button>
         <button class="btn btn-sm" data-action="vendor">All from "${escapeHtml(merchant)}"</button>
         <button class="btn btn-sm btn-secondary" data-action="cancel">Cancel</button>
@@ -479,12 +481,22 @@ async function toggleReclassifyRow(tr, currentCategory) {
     </td>`;
   tr.after(newRow);
 
+  const select = newRow.querySelector(".reclassify-select");
+  const newName = newRow.querySelector(".reclassify-new");
+  select.addEventListener("change", () => {
+    newName.hidden = select.value !== "__new__";
+    if (!newName.hidden) newName.focus();
+  });
+  // The chosen category, or the typed one for "+ New category…" (null if blank).
+  const chosen = () => (select.value === "__new__" ? newName.value.trim() || null : select.value);
+
   newRow.querySelector('[data-action="cancel"]').addEventListener("click", () => {
     newRow.remove();
     tr.dataset.reclassifyOpen = "0";
   });
   newRow.querySelector('[data-action="txn"]').addEventListener("click", async () => {
-    const target = newRow.querySelector(".reclassify-select").value;
+    const target = chosen();
+    if (!target) return newName.focus();
     await api(`/api/transactions/${encodeURIComponent(tr.dataset.txnId)}/category`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -495,7 +507,8 @@ async function toggleReclassifyRow(tr, currentCategory) {
     await loadBudgets();
   });
   newRow.querySelector('[data-action="vendor"]').addEventListener("click", async () => {
-    const target = newRow.querySelector(".reclassify-select").value;
+    const target = chosen();
+    if (!target) return newName.focus();
     await api("/api/merchant-rules", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -545,7 +558,6 @@ document.addEventListener("click", async (e) => {
     } catch (err) {
       mergeNote = "Couldn't merge: " + err.message;
     }
-    _categoryOptionsCache = null;
     document.getElementById("category-transactions-panel")?.setAttribute("hidden", "");
     loadCategoryOptions();
     loadBudgets();
@@ -577,22 +589,21 @@ async function loadCategoryMerges() {
   list.querySelectorAll("[data-unmerge]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       await api(`/api/category-merges/${encodeURIComponent(btn.dataset.unmerge)}`, { method: "DELETE" });
-      _categoryOptionsCache = null;
-      loadCategoryOptions();
+        loadCategoryOptions();
       loadBudgets();
       loadCategoryMerges();
     });
   });
 }
 
-let _categoryOptionsCache = null;
+// Always fetched fresh (it's a local call): categories appear as soon as a
+// budget, vendor rule or one-off change creates them, without a reload.
 async function loadCategoryOptions() {
-  if (_categoryOptionsCache) return _categoryOptionsCache;
-  _categoryOptionsCache = await api("/api/category-options");
-  // Populate datalist for the vendor-rule form too
+  const options = await api("/api/category-options");
+  // Populate datalist for the budget and vendor-rule forms too
   const dl = document.getElementById("category-options-list");
-  if (dl) dl.innerHTML = _categoryOptionsCache.map((o) => `<option value="${escapeHtml(o)}">`).join("");
-  return _categoryOptionsCache;
+  if (dl) dl.innerHTML = options.map((o) => `<option value="${escapeHtml(o)}">`).join("");
+  return options;
 }
 
 function renderBudgetProgress(progress) {
@@ -664,6 +675,7 @@ document.getElementById("budget-form")?.addEventListener("submit", async (e) => 
   });
   e.target.reset();
   loadBudgets();
+  loadCategoryOptions();
 });
 
 document.getElementById("merchant-rule-form")?.addEventListener("submit", async (e) => {
@@ -680,6 +692,7 @@ document.getElementById("merchant-rule-form")?.addEventListener("submit", async 
   e.target.reset();
   loadBudgets();
   loadMerchantRules();
+  loadCategoryOptions();
 });
 
 // --- Subscription detection -----------------------------------------------

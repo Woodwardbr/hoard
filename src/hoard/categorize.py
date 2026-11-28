@@ -3,12 +3,12 @@ from __future__ import annotations
 # Maps Plaid's personal_finance_category (primary, or primary_detailed) to
 # user-facing budget labels. The first matching rule wins; merchant-keyword
 # overrides take precedence over the Plaid-derived label so things like
-# Tesla Supercharging get bucketed correctly even when Plaid files them
+# EV charging (e.g. Tesla Superchargers) gets bucketed correctly even when Plaid files them
 # under GENERAL_SERVICES or OTHER.
 FRIENDLY_CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     # Merchant / transaction-name keyword overrides
     (
-        "Tesla Charging",
+        "EV Charging",
         (
             "tesla us ev charging",
             "tesla supercharger",
@@ -77,6 +77,10 @@ FRIENDLY_CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("Insurance", ("GENERAL_SERVICES_INSURANCE",)),
     ("Auto & Maintenance", ("GENERAL_SERVICES_AUTOMOTIVE",)),
     ("Health & Fitness", ("PERSONAL_CARE", "HEALTH")),
+    ("Medical", ("MEDICAL",)),
+    ("Entertainment", ("ENTERTAINMENT",)),
+    ("Home Improvement", ("HOME_IMPROVEMENT",)),
+    ("Government & Charity", ("GOVERNMENT_AND_NON_PROFIT",)),
     ("Bank Fees", ("BANK_FEES",)),
     ("General Services", ("GENERAL_SERVICES",)),
     ("Travel", ("TRAVEL",)),
